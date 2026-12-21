@@ -1,6 +1,6 @@
 # ADR 0003: Remote access through Tailscale serve on Windows
 
-Status: proposed (needs owner approval to install Tailscale)
+Status: accepted (Phase 1 approved); localhost forwarding verified 2026-12-20, tailnet test pending
 
 ## Context
 WSL2 runs in NAT mode; its IP changes across restarts. Windows forwards `localhost` ports to

@@ -11,10 +11,13 @@ Decisions: [docs/adr/](docs/adr/)
 
 ```bash
 uv sync                          # project venv (.venv); never pip install system-wide
+uv run laop                      # gateway on 127.0.0.1:8000 (config: ~/.config/laop/env)
+uv run laop-chat                 # streaming CLI
 uv run pytest                    # unit tests; live tests excluded by default
 uv run pytest -m live            # integration tests against local Ollama
 uv run ruff check . && uv run ruff format --check .
 scripts/qualify_wsl.sh           # read-only host check
+scripts/check_exposure.sh        # loopback-only binding check (args: <host-ip> <serve-url> from another device)
 python3 benchmarks/ollama_baseline.py --model qwen3:8b --out ~/.local/share/laop/benchmarks/x.json
 ```
 

@@ -4,8 +4,8 @@ Each phase ends with a demo, a test report, rollback instructions and owner appr
 
 | Phase | Work | Exit gate | Status |
 |---|---|---|---|
-| 0 | Host qualification, repo bootstrap, baseline measurements | Inventory, GPU in WSL, disk/network findings, approved design | **awaiting approval** |
-| 1 | Inference adapter, FastAPI, streaming, minimal client, private remote access | Local + remote phone/laptop request succeeds; unauthorized access fails; no public ports | proposed |
+| 0 | Host qualification, repo bootstrap, baseline measurements | Inventory, GPU in WSL, disk/network findings, approved design | done (approved 2026-12-20) |
+| 1 | Inference adapter, FastAPI, streaming, minimal client, private remote access | Local + remote phone/laptop request succeeds; unauthorized access fails; no public ports | **local complete; remote pending Tailscale** |
 | 2 | Orchestration, session state, queue, cancellation, structured traces | Reproducible multi-session tests, bounded generation, failure recovery | |
 | 3 | Ingestion, CPU embeddings, PostgreSQL/pgvector, hybrid retrieval, citations | Known-answer corpus tests, attribution, deletion/reindex tests | |
 | 4 | Persistent context and memory policies | Budget enforced, recovery after restart, provenance and deletion tests | |
@@ -53,19 +53,49 @@ TTFT <3 s ✔, no CPU offload ✔ through 32K context.
 4. **Tailscale is not installed.** Installing it (Windows) is required for Phase 1 remote access and needs approval.
 5. Not yet validated: behaviour after Windows reboot (does WSL + Ollama start without login?), network loss, GPU contention while gaming.
 
-## Phase 1 — proposal
+## Phase 1 — status
 
-Goal: authenticated, streaming chat reachable from phone/laptop over the tailnet only.
+### Implemented
 
-1. `laop.config` — Pydantic settings from env/`.env`.
-2. `laop.inference` — `InferenceProvider` protocol + `OllamaProvider` (httpx async; `generate`, `stream`, `health`, `capabilities`), timeouts and cancellation on client disconnect.
-3. `laop.api` — FastAPI app: `/health`, `/ready`, `/v1/models`, `POST /v1/chat` (SSE), bearer-token auth, request-size and `max_tokens` caps, structured errors, request IDs.
-4. `clients/cli` — streaming CLI; `clients/web` — single static HTML page served by the gateway.
-5. Remote access (needs approval): Tailscale on Windows; gateway stays on WSL `127.0.0.1:8000`,
-   reached from Windows via WSL localhost forwarding, published to the tailnet with
-   `tailscale serve` (HTTPS, tailnet-only). No Funnel, no port forwarding, no firewall changes.
-6. Tests: unit tests with a mocked provider; `live`-marked integration tests against Ollama;
-   acceptance checklist: remote phone + laptop succeed, missing/bad token → 401, Ollama 11434
-   unreachable from a tailnet device, gateway unreachable off-tailnet.
-7. Dependencies (pinned in `uv.lock`, project venv only): fastapi, uvicorn, httpx, pydantic-settings.
-8. Rollback: stop uvicorn; `tailscale serve reset`; uninstall Tailscale if desired. No other host changes.
+- `laop.config`: settings from env / `~/.config/laop/env`; refuses to start without a token or on a non-loopback bind.
+- `laop.inference`: `InferenceProvider` protocol and `OllamaProvider` (`/api/chat` streaming, health, models,
+  capabilities; error mapping; closing the stream cancels generation; reasoning "thinking" text not exposed).
+- `laop.api`: `/health`, `/ready`, `/v1/models`, `/v1/chat` (SSE or JSON); bearer auth, body-size limit,
+  rate limit, `max_tokens` cap, single-slot generation gate with bounded queue, request IDs, structured errors.
+- Clients: `laop-chat` CLI; single-page web chat served at `/`.
+- `scripts/check_exposure.sh` for binding and remote-exposure checks.
+
+Deviation: clients live in the package (`laop.cli`, `laop/api/static`) rather than a top-level `clients/`
+directory, so they install with the project and share its pinned dependencies.
+
+### Verified (2026-12-20)
+
+| Check | Result |
+|---|---|
+| Unit tests (mocked provider and HTTP transport) | 63 passed |
+| Live tests against Ollama (`-m live`) | 5 passed |
+| Gateway, Ollama bind | `127.0.0.1` only (`check_exposure.sh`) |
+| Host LAN IP `:8000` / `:11434` | unreachable |
+| Windows `localhost:8000` → WSL gateway | works (basis for `tailscale serve`) |
+| No / wrong token | 401; `/docs`, `/openapi.json` → 404 |
+| CLI streaming, one-shot and `--models` | works; 48 tok/s on a 31-token reply incl. overhead |
+| Real client disconnect mid-generation | GPU idle within 1 s; next request served in 0.18 s |
+| Access log contains prompt text | no |
+
+### Remaining for the exit gate (owner actions)
+
+1. Install Tailscale for Windows (<https://tailscale.com/download/windows> or `winget install tailscale.tailscale`)
+   and sign in. Install the Tailscale app on the phone and laptop with the same account.
+2. In the tailnet admin console, enable MagicDNS and HTTPS certificates (needed by `tailscale serve`).
+3. Start the gateway in WSL: `cd /mnt/c/home/laop && uv run laop`.
+4. In Windows PowerShell: `tailscale serve --bg http://127.0.0.1:8000`, then `tailscale serve status` for the URL.
+5. Phone (on mobile data, Tailscale on): open the URL, enter the token from `~/.config/laop/env`, chat.
+6. Laptop: `scripts/check_exposure.sh <host-tailscale-ip> https://<machine>.<tailnet>.ts.net` → all PASS.
+7. Phone with Tailscale **off**: the URL must not load.
+
+Rollback: `tailscale serve reset`; stop `uv run laop`; optionally uninstall Tailscale. No other host changes were made.
+
+### Not in Phase 1
+
+Session persistence, server-side history and multi-request orchestration are Phase 2.
+Startup on boot is manual until approved (Phase 1 operation: start `uv run laop` by hand).

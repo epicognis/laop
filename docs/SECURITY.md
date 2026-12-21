@@ -15,13 +15,19 @@ Scope: private single-user pilot, not a public or multi-tenant service.
 
 ## Application controls
 
-- Bearer-token authentication on all `/v1` routes; constant-time comparison.
-- Request size limits, rate limits, generation timeouts and `max_tokens` caps.
-- Structured errors that never echo secrets or stack traces to clients.
+- Bearer-token authentication on all `/v1` routes; constant-time comparison. The gateway refuses to
+  start without a token of at least 16 characters, or on a non-loopback address unless explicitly overridden.
+- Body-size limit (enforced before parsing, including chunked uploads), global rate limit,
+  `max_tokens` cap, one active generation with a bounded wait queue, provider timeouts.
+- Structured errors that never echo secrets, submitted values or stack traces to clients.
+- OpenAPI/docs endpoints disabled. Web client served with a strict CSP (`default-src 'none'`, scripts from self only).
+- Access log: request ID, method, path, status, duration. No headers, query strings, bodies or prompts.
+- Client disconnects cancel the upstream generation (verified: GPU idle within 1 s, slot released).
 
 ## Secrets and data
 
-- Secrets in `.env` (git-ignored) or the environment; `.env.example` holds names only.
+- Secrets in `~/.config/laop/env` (Linux filesystem, mode 600) or the environment; `.env.example` holds names only.
+  Avoid `.env` files under `/mnt/c`: they are world-readable from WSL and readable by Windows processes.
 - No model weights, corpora, databases, traces or raw qualification output in Git.
 - Logs record IDs, timings and sizes, not full prompts, unless debug tracing is explicitly enabled locally.
 - No cloud LLM calls by default; any external provider requires explicit opt-in.
