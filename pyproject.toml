@@ -5,10 +5,23 @@ description = "Local AI Orchestration Platform: private, remotely accessible loc
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
-dependencies = []
+dependencies = [
+    "fastapi>=0.168.3",
+    "httpx>=0.29.0",
+    "pydantic-settings>=2.16.4",
+    "uvicorn>=0.58.0",
+]
+
+[project.scripts]
+laop = "laop.__main__:main"
+laop-chat = "laop.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8.3", "ruff>=0.8"]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.8",
+]
 
 [build-system]
 requires = ["hatchling>=1.25"]
@@ -22,6 +35,9 @@ testpaths = ["tests"]
 pythonpath = ["src", "benchmarks"]
 markers = ["live: requires a running local Ollama server (deselect with -m 'not live')"]
 addopts = "-m 'not live'"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
 
 [tool.ruff]
 line-length = 110
